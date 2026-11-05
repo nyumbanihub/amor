@@ -1,20 +1,5 @@
-type PaymentMethod = 'cash' | 'mpesa';
-
-interface Sale {
-  id: string;
-  shopId: string;
-  shopName: string;
-  productName: string;
-  category: string;
-  quantity: number;
-  originalPrice: number;
-  price: number;
-  total: number;
-  employeeName: string;
-  saleDate: string;
-  paymentMethod: PaymentMethod;
-  isBargained: boolean;
-}
+import { useState, useEffect, memo, useMemo, useCallback } from 'react';
+import { returnSale, type Sale } from '@/services/sales';
 
 interface SalesTableProps {
   sales: Sale[];
@@ -23,6 +8,7 @@ interface SalesTableProps {
   searchQuery: string;
   filterDate: string;
   filterPayment?: string;
+  isAdmin?: boolean;
 }
 
 const shopDots: Record<string, string> = {
@@ -40,28 +26,50 @@ function formatTime(dateStr: string) {
   return d.toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit', hour12: true });
 }
 
-export default function SalesTable({ sales, filterShop, filterCategory, searchQuery, filterDate, filterPayment }: SalesTableProps) {
-  let filtered = [...sales].sort((a, b) => new Date(b.saleDate).getTime() - new Date(a.saleDate).getTime());
+export default function SalesTable({ sales, filterShop, filterCategory, searchQuery, filterDate, filterPayment, isAdmin }: SalesTableProps) {
+  const [returnConfirm, setReturnConfirm] = useState<string | null>(null);
+  const [returning, setReturning] = useState(false);
+  const [filtered, setFiltered] = useState(sales);
 
-  if (filterShop) filtered = filtered.filter((s) => s.shopId === filterShop);
-  if (filterCategory) filtered = filtered.filter((s) => s.category === filterCategory);
-  if (filterDate) filtered = filtered.filter((s) => s.saleDate.startsWith(filterDate));
-  if (filterPayment) filtered = filtered.filter((s) => s.paymentMethod === filterPayment);
-  if (searchQuery) {
-    const q = searchQuery.toLowerCase();
-    filtered = filtered.filter((s) =>
-      s.productName.toLowerCase().includes(q) ||
-      s.employeeName.toLowerCase().includes(q) ||
-      s.shopName.toLowerCase().includes(q) ||
-      s.category.toLowerCase().includes(q)
-    );
-  }
+  useEffect(() => {
+    let result = [...sales].sort((a, b) => new Date(b.sale_date).getTime() - new Date(a.sale_date).getTime());
+
+    if (filterShop) result = result.filter((s) => s.shop_id === filterShop);
+    if (filterCategory) result = result.filter((s) => s.category === filterCategory);
+    if (filterDate) result = result.filter((s) => s.sale_date.startsWith(filterDate));
+    if (filterPayment) result = result.filter((s) => s.payment_method === filterPayment);
+    if (searchQuery) {
+      const q = searchQuery.toLowerCase();
+      result = result.filter((s) =>
+        s.product_name.toLowerCase().includes(q) ||
+        s.employee_name.toLowerCase().includes(q) ||
+        s.shop_name.toLowerCase().includes(q) ||
+        s.category.toLowerCase().includes(q)
+      );
+    }
+    
+    setFiltered(result);
+  }, [sales, filterShop, filterCategory, searchQuery, filterDate, filterPayment]);
 
   const grandTotal = filtered.reduce((sum, s) => sum + s.total, 0);
   const totalQty = filtered.reduce((sum, s) => sum + s.quantity, 0);
-  const cashTotal = filtered.filter((s) => s.paymentMethod === 'cash').reduce((sum, s) => sum + s.total, 0);
-  const mpesaTotal = filtered.filter((s) => s.paymentMethod === 'mpesa').reduce((sum, s) => sum + s.total, 0);
-  const bargainCount = filtered.filter((s) => s.isBargained).length;
+  const cashTotal = filtered.filter((s) => s.payment_method === 'cash').reduce((sum, s) => sum + s.total, 0);
+  const mpesaTotal = filtered.filter((s) => s.payment_method === 'mpesa').reduce((sum, s) => sum + s.total, 0);
+  const bargainCount = filtered.filter((s) => s.is_bargained).length;
+
+  const handleReturn = async (saleId: string) => {
+    setReturning(true);
+    try {
+      await returnSale(saleId);
+      setReturnConfirm(null);
+      window.location.reload();
+    } catch (err) {
+      console.error('Failed to return sale:', err);
+      alert('Failed to return sale. The database function may not exist yet. Run the SQL in scripts/return_sale_function.sql first.');
+    } finally {
+      setReturning(false);
+    }
+  };
 
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
@@ -107,12 +115,13 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
               <th className="text-right text-xs text-gray-400 font-medium uppercase tracking-wider px-4 py-3">Price</th>
               <th className="text-center text-xs text-gray-400 font-medium uppercase tracking-wider px-4 py-3">Payment</th>
               <th className="text-right text-xs text-gray-400 font-medium uppercase tracking-wider px-4 py-3">Total</th>
+              {isAdmin && <th className="text-center text-xs text-gray-400 font-medium uppercase tracking-wider px-4 py-3 w-24">Actions</th>}
             </tr>
           </thead>
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={9} className="text-center py-14 text-gray-400 text-sm">
+                <td colSpan={isAdmin ? 10 : 9} className="text-center py-14 text-gray-400 text-sm">
                   <i className="ri-search-line block text-2xl mb-2"></i>
                   No sales records found
                 </td>
@@ -121,21 +130,21 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
               filtered.map((s) => (
                 <tr key={s.id} className="border-b border-gray-50 hover:bg-gray-50/50 transition-colors">
                   <td className="px-4 py-3">
-                    <span className="text-xs text-gray-600 font-medium">{formatDate(s.saleDate)}</span>
+                    <span className="text-xs text-gray-600 font-medium">{formatDate(s.sale_date)}</span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md font-mono">{formatTime(s.saleDate)}</span>
+                    <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded-md font-mono">{formatTime(s.sale_date)}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
-                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${shopDots[s.shopId]}`}></span>
-                      <span className="text-xs text-gray-700 font-medium whitespace-nowrap">{s.shopName}</span>
+                      <span className={`w-2 h-2 rounded-full flex-shrink-0 ${shopDots[s.shop_id]}`}></span>
+                      <span className="text-xs text-gray-700 font-medium whitespace-nowrap">{s.shop_name}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
-                      <p className="text-sm text-gray-800 font-medium">{s.productName}</p>
-                      {s.isBargained && (
+                      <p className="text-sm text-gray-800 font-medium">{s.product_name}</p>
+                      {s.is_bargained && (
                         <span className="flex-shrink-0 bg-amber-100 text-amber-700 text-xs font-semibold px-1.5 py-0.5 rounded-md">
                           Bargained
                         </span>
@@ -144,23 +153,23 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
                     <span className="text-xs text-gray-400">{s.category}</span>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="text-sm text-gray-600">{s.employeeName}</span>
+                    <span className="text-sm text-gray-600">{s.employee_name}</span>
                   </td>
                   <td className="px-4 py-3 text-center">
                     <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-gray-100 text-sm font-bold text-gray-800">{s.quantity}</span>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    {s.isBargained && s.price !== s.originalPrice ? (
+                    {s.is_bargained && s.price !== s.original_price ? (
                       <div>
                         <span className="text-sm font-semibold text-amber-600">KSh {s.price.toLocaleString()}</span>
-                        <p className="text-xs text-gray-400 line-through">KSh {s.originalPrice.toLocaleString()}</p>
+                        <p className="text-xs text-gray-400 line-through">KSh {s.original_price.toLocaleString()}</p>
                       </div>
                     ) : (
                       <span className="text-sm text-gray-600">KSh {s.price.toLocaleString()}</span>
                     )}
                   </td>
                   <td className="px-4 py-3 text-center">
-                    {s.paymentMethod === 'mpesa' ? (
+                    {s.payment_method === 'mpesa' ? (
                       <span className="inline-flex items-center gap-1 bg-green-100 text-green-700 text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap">
                         <i className="ri-smartphone-line text-xs"></i>
                         M-Pesa
@@ -175,6 +184,18 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
                   <td className="px-4 py-3 text-right">
                     <span className="text-sm font-bold text-gray-900">KSh {s.total.toLocaleString()}</span>
                   </td>
+                  {isAdmin && (
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        onClick={() => setReturnConfirm(s.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-red-500 hover:text-red-700 hover:bg-red-50 px-2 py-1 rounded-lg transition-all cursor-pointer"
+                        title="Return this sale (restore stock)"
+                      >
+                        <i className="ri-arrow-go-back-line"></i>
+                        Return
+                      </button>
+                    </td>
+                  )}
                 </tr>
               ))
             )}
@@ -196,6 +217,7 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
                 <td className="px-4 py-3 text-right">
                   <span className="text-sm font-bold text-emerald-700">KSh {grandTotal.toLocaleString()}</span>
                 </td>
+                <td></td>
               </tr>
             </tfoot>
           )}
@@ -212,28 +234,32 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
               <div className="flex items-start justify-between mb-1.5">
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="text-sm font-semibold text-gray-800">{s.productName}</span>
-                    {s.isBargained && (
+                    <span className="text-sm font-semibold text-gray-800">{s.product_name}</span>
+                    {s.is_bargained && (
                       <span className="bg-amber-100 text-amber-700 text-xs font-semibold px-1.5 py-0.5 rounded-md whitespace-nowrap">Bargained</span>
                     )}
                   </div>
                   <p className="text-xs text-gray-400 mt-0.5">{s.category}</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    <i className="ri-user-line mr-0.5"></i>
+                    {s.employee_name}
+                  </p>
                 </div>
                 <span className="text-sm font-bold text-gray-900 whitespace-nowrap ml-2">KSh {s.total.toLocaleString()}</span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                <span className={`w-2 h-2 rounded-full ${shopDots[s.shopId]}`}></span>
-                <span className="text-gray-500">{s.shopName}</span>
+                <span className={`w-2 h-2 rounded-full ${shopDots[s.shop_id]}`}></span>
+                <span className="text-gray-500">{s.shop_name}</span>
                 <span className="text-gray-300">·</span>
                 <span className="font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-md">x{s.quantity}</span>
-                {s.isBargained && s.price !== s.originalPrice && (
+                {s.is_bargained && s.price !== s.original_price && (
                   <>
                     <span className="text-gray-300">·</span>
-                    <span className="text-amber-600">KSh {s.price.toLocaleString()} <span className="line-through text-gray-400">({s.originalPrice.toLocaleString()})</span></span>
+                    <span className="text-amber-600">KSh {s.price.toLocaleString()} <span className="line-through text-gray-400">({s.original_price.toLocaleString()})</span></span>
                   </>
                 )}
                 <span className="text-gray-300">·</span>
-                {s.paymentMethod === 'mpesa' ? (
+                {s.payment_method === 'mpesa' ? (
                   <span className="bg-green-100 text-green-700 font-semibold px-1.5 py-0.5 rounded-md flex items-center gap-1">
                     <i className="ri-smartphone-line"></i> M-Pesa
                   </span>
@@ -243,12 +269,58 @@ export default function SalesTable({ sales, filterShop, filterCategory, searchQu
                   </span>
                 )}
                 <span className="text-gray-300">·</span>
-                <span className="text-gray-400">{formatDate(s.saleDate)} {formatTime(s.saleDate)}</span>
+                <span className="text-gray-400">{formatDate(s.sale_date)} {formatTime(s.sale_date)}</span>
               </div>
+              {isAdmin && (
+                <div className="mt-2 flex justify-end">
+                  <button
+                    onClick={() => setReturnConfirm(s.id)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-red-500 hover:text-red-700 hover:bg-red-50 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                  >
+                    <i className="ri-arrow-go-back-line"></i>
+                    Return / Void
+                  </button>
+                </div>
+              )}
             </div>
           ))
         )}
       </div>
+
+      {/* Return confirmation modal */}
+      {returnConfirm && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-sm w-full">
+            <div className="w-12 h-12 bg-orange-100 rounded-xl flex items-center justify-center mx-auto mb-4">
+              <i className="ri-arrow-go-back-line text-orange-500 text-xl"></i>
+            </div>
+            <h3 className="text-base font-semibold text-gray-900 text-center mb-2">Return this sale?</h3>
+            <p className="text-sm text-gray-500 text-center mb-6">
+              This will delete the sale record and restore the stock. This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setReturnConfirm(null)}
+                disabled={returning}
+                className="flex-1 border border-gray-200 text-gray-600 font-medium py-2.5 rounded-xl text-sm hover:bg-gray-50 cursor-pointer whitespace-nowrap"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => handleReturn(returnConfirm)}
+                disabled={returning}
+                className="flex-1 bg-orange-500 hover:bg-orange-600 disabled:opacity-40 text-white font-medium py-2.5 rounded-xl text-sm cursor-pointer whitespace-nowrap flex items-center justify-center gap-2"
+              >
+                {returning ? (
+                  <><i className="ri-loader-4-line animate-spin"></i> Processing...</>
+                ) : (
+                  <><i className="ri-arrow-go-back-line"></i> Confirm Return</>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

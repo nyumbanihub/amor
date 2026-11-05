@@ -1,7 +1,8 @@
-import { mockSales } from '@/mocks/sales';
-import { mockShops } from '@/mocks/shops';
+import { useState, useEffect } from 'react';
+import { getSales, type Sale } from '@/services/sales';
+import { getShops, type Shop } from '@/services/shops';
 
-const TODAY = '2026-04-22';
+const TODAY = new Date().toISOString().split('T')[0];
 
 const shopColors: Record<string, string> = {
   'shop-1': 'bg-emerald-500',
@@ -25,11 +26,18 @@ const shopIcons: Record<string, string> = {
 };
 
 export default function ShopSalesBreakdown() {
-  const todaySales = mockSales.filter((s) => s.saleDate.startsWith(TODAY));
-  const totalAll = todaySales.reduce((s, sale) => s + sale.total, 0);
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
 
-  const shopTotals = mockShops.map((shop) => {
-    const shopSales = todaySales.filter((s) => s.shopId === shop.id);
+  useEffect(() => {
+    getSales({ date: TODAY }).then(setSales);
+    getShops().then(setShops);
+  }, []);
+
+  const totalAll = sales.reduce((s, sale) => s + sale.total, 0);
+
+  const shopTotals = shops.map((shop) => {
+    const shopSales = sales.filter((s) => s.shop_id === shop.id);
     const total = shopSales.reduce((sum, s) => sum + s.total, 0);
     const count = shopSales.length;
     const qtyTotal = shopSales.reduce((sum, s) => sum + s.quantity, 0);
@@ -42,7 +50,7 @@ export default function ShopSalesBreakdown() {
       <div className="flex items-center justify-between mb-5">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Today&apos;s Sales by Shop</h2>
-          <p className="text-xs text-gray-400 mt-0.5">April 22, 2026 · All shops combined</p>
+          <p className="text-xs text-gray-400 mt-0.5">{new Date().toLocaleDateString('en-KE', { month: 'long', day: 'numeric', year: 'numeric' })} · All shops</p>
         </div>
         <div className="text-right">
           <p className="text-xs text-gray-400">Grand Total</p>
@@ -50,44 +58,47 @@ export default function ShopSalesBreakdown() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
-        {shopTotals.map((shop) => (
-          <div key={shop.id} className={`rounded-xl p-4 ${shopBgs[shop.id]} border border-transparent`}>
-            <div className="flex items-center gap-2 mb-3">
-              <div className={`w-8 h-8 ${shopColors[shop.id]} rounded-lg flex items-center justify-center`}>
-                <i className={`${shopIcons[shop.id]} text-white text-sm`}></i>
+      {shops.length === 0 ? (
+        <p className="text-sm text-gray-400 text-center py-4">No shops found</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+            {shopTotals.map((shop) => (
+              <div key={shop.id} className={`rounded-xl p-4 ${shopBgs[shop.id] ?? 'bg-gray-50'}`}>
+                <div className="flex items-center gap-2 mb-3">
+                  <div className={`w-8 h-8 ${shopColors[shop.id] ?? 'bg-gray-500'} rounded-lg flex items-center justify-center`}>
+                    <i className={`${shopIcons[shop.id] ?? 'ri-store-line'} text-white text-sm`}></i>
+                  </div>
+                  <span className="text-xs font-semibold text-gray-700 leading-tight">{shop.name}</span>
+                </div>
+                <p className={`text-xl font-bold ${shopText[shop.id] ?? 'text-gray-700'}`}>KSh {shop.total.toLocaleString()}</p>
+                <div className="flex items-center gap-3 mt-1.5">
+                  <span className="text-xs text-gray-500">{shop.count} transactions</span>
+                  <span className="text-xs text-gray-400">·</span>
+                  <span className="text-xs text-gray-500">{shop.qtyTotal} items</span>
+                </div>
               </div>
-              <span className="text-xs font-semibold text-gray-700 leading-tight">{shop.name}</span>
-            </div>
-            <p className={`text-xl font-bold ${shopText[shop.id]}`}>KSh {shop.total.toLocaleString()}</p>
-            <div className="flex items-center gap-3 mt-1.5">
-              <span className="text-xs text-gray-500">{shop.count} transactions</span>
-              <span className="text-xs text-gray-400">·</span>
-              <span className="text-xs text-gray-500">{shop.qtyTotal} items sold</span>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      <div className="space-y-3">
-        {shopTotals.map((shop) => (
-          <div key={shop.id}>
-            <div className="flex items-center justify-between mb-1">
-              <div className="flex items-center gap-2">
-                <span className={`w-2.5 h-2.5 rounded-full ${shopColors[shop.id]}`}></span>
-                <span className="text-xs text-gray-600">{shop.name}</span>
+          <div className="space-y-3">
+            {shopTotals.map((shop) => (
+              <div key={shop.id}>
+                <div className="flex items-center justify-between mb-1">
+                  <div className="flex items-center gap-2">
+                    <span className={`w-2.5 h-2.5 rounded-full ${shopColors[shop.id] ?? 'bg-gray-400'}`}></span>
+                    <span className="text-xs text-gray-600">{shop.name}</span>
+                  </div>
+                  <span className="text-xs font-medium text-gray-500">{shop.pct}%</span>
+                </div>
+                <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-700 ${shopColors[shop.id] ?? 'bg-gray-400'}`} style={{ width: `${shop.pct}%` }} />
+                </div>
               </div>
-              <span className="text-xs font-medium text-gray-500">{shop.pct}%</span>
-            </div>
-            <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
-              <div
-                className={`h-full rounded-full transition-all duration-700 ${shopColors[shop.id]}`}
-                style={{ width: `${shop.pct}%` }}
-              />
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
+        </>
+      )}
     </div>
   );
 }

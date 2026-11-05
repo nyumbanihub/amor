@@ -1,10 +1,19 @@
-import { mockProducts } from '@/mocks/products';
-import { mockShops } from '@/mocks/shops';
-
-const shopNames: Record<string, string> = Object.fromEntries(mockShops.map((s) => [s.id, s.name]));
+import { useState, useEffect } from 'react';
+import { getProducts, type Product } from '@/services/products';
+import { getShops, type Shop } from '@/services/shops';
 
 export default function InventoryAlerts() {
-  const lowStock = mockProducts.filter((p) => p.stock <= p.lowStockThreshold);
+  const [lowStock, setLowStock] = useState<Product[]>([]);
+  const [shops, setShops] = useState<Shop[]>([]);
+
+  useEffect(() => {
+    getProducts().then((products) =>
+      setLowStock(products.filter((p) => p.low_stock_threshold > 0 && p.stock <= p.low_stock_threshold))
+    );
+    getShops().then(setShops);
+  }, []);
+
+  const shopName = (id: string) => shops.find((s) => s.id === id)?.name ?? '';
 
   return (
     <div className="bg-white rounded-2xl border border-orange-100 overflow-hidden">
@@ -18,17 +27,17 @@ export default function InventoryAlerts() {
         </div>
       </div>
       <div className="divide-y divide-gray-50 max-h-80 overflow-y-auto">
-        {lowStock.map((p) => (
+        {lowStock.length === 0 ? (
+          <div className="px-5 py-8 text-center text-sm text-gray-400">All items are well stocked</div>
+        ) : lowStock.map((p) => (
           <div key={p.id} className="flex items-center justify-between px-5 py-3.5 hover:bg-orange-50/20 transition-colors">
             <div>
               <p className="text-sm font-medium text-gray-800">{p.name}</p>
-              <p className="text-xs text-gray-400">{shopNames[p.shopId]}</p>
+              <p className="text-xs text-gray-400">{shopName(p.shop_id)}</p>
             </div>
-            <div className="flex items-center gap-2">
-              <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${p.stock <= 3 ? 'bg-red-100 text-red-600' : 'bg-orange-100 text-orange-600'}`}>
-                {p.stock}
-              </span>
-            </div>
+            <span className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${p.stock <= 3 ? 'bg-red-100 text-red-600' : 'bg-orange-100 text-orange-600'}`}>
+              {p.stock}
+            </span>
           </div>
         ))}
       </div>

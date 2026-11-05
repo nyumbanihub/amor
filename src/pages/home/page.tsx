@@ -1,29 +1,39 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import StatsCards from './components/StatsCards';
 import RecentTransactions from './components/RecentTransaction';
 import GasDeliveryWidget from './components/GasDeliveriesWidget';
 import InventoryAlerts from './components/InventoryAlerts';
 import ShopSalesBreakdown from './components/ShopSalesBreakdown';
-import { mockSales } from '@/mocks/sales';
-import { mockGasDeliveries } from '@/mocks/gasDeliveries';
-import { mockProducts } from '@/mocks/products';
+import { getSales, type Sale } from '@/services/sales';
+import { getGasDeliveries, type GasDelivery } from '@/services/gasDeliveries';
+import { getProducts, type Product } from '@/services/products';
 import { useAuthState } from '@/hooks/useAuth';
 
-const TODAY = '2026-04-22';
+const TODAY = new Date().toISOString().split('T')[0];
 
 export default function DashboardPage() {
   const { user } = useAuthState();
   const navigate = useNavigate();
   const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'month'>('today');
+  const [sales, setSales] = useState<Sale[]>([]);
+  const [gasDeliveries, setGasDeliveries] = useState<GasDelivery[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
 
-  const todaySales = mockSales.filter((s) => s.saleDate.startsWith(TODAY));
-  const todayGas = mockGasDeliveries.filter((g) => g.deliveryDate.startsWith(TODAY));
-  const lowStockCount = mockProducts.filter((p) => p.stock <= p.lowStockThreshold).length;
-  const totalSales = todaySales.reduce((s, sale) => s + sale.total, 0);
-  const totalGas = todayGas.reduce((s, g) => s + g.total, 0);
+  useEffect(() => {
+    const shopId = user?.role === 'employee' ? (user.shopId ?? undefined) : undefined;
+    getSales({ date: TODAY, shopId }).then(setSales);
+    getGasDeliveries(shopId).then((data) =>
+      setGasDeliveries(data.filter((g) => g.delivery_date.startsWith(TODAY)))
+    );
+    getProducts(shopId).then(setProducts);
+  }, [user]);
+
+  const lowStockCount = products.filter((p) => p.stock <= p.low_stock_threshold).length;
+  const totalSales = sales.reduce((s, sale) => s + sale.total, 0);
+  const totalGas = gasDeliveries.reduce((s, g) => s + g.total, 0);
   const totalRevenue = totalSales + totalGas;
-  const totalQtySold = todaySales.reduce((s, sale) => s + sale.quantity, 0);
+  const totalQtySold = sales.reduce((s, sale) => s + sale.quantity, 0);
 
   const statCards = [
     {
@@ -37,11 +47,11 @@ export default function DashboardPage() {
     },
     {
       label: 'Sales Transactions',
-      value: String(todaySales.length),
+      value: String(sales.length),
       icon: 'ri-shopping-cart-line',
       color: 'text-indigo-600',
       bg: 'bg-indigo-50',
-      trend: `+${todaySales.length}`,
+      trend: `+${sales.length}`,
       trendUp: true,
     },
     {
@@ -65,15 +75,11 @@ export default function DashboardPage() {
   ];
 
   const isEmployee = user?.role === 'employee';
-  const shopSales = isEmployee
-    ? mockSales.filter((s) => s.saleDate.startsWith(TODAY) && s.shopId === user?.shopId)
-    : [];
-  const shopToday = shopSales.reduce((s, sale) => s + sale.total, 0);
-  const shopTodayCount = shopSales.length;
+  const shopToday = sales.reduce((s, sale) => s + sale.total, 0);
+  const shopTodayCount = sales.length;
 
   return (
     <div className="space-y-6">
-      {/* Employee: big Record Sale CTA */}
       {isEmployee && (
         <div className="bg-gray-900 rounded-2xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
@@ -95,7 +101,6 @@ export default function DashboardPage() {
         </div>
       )}
 
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Dashboard</h1>
@@ -118,10 +123,8 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Stats */}
       <StatsCards cards={statCards} />
 
-      {/* Main grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <ShopSalesBreakdown />

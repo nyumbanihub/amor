@@ -11,13 +11,18 @@ function getBottomNav(user: { role: string; shopId?: string | null }) {
       { path: '/', icon: 'ri-dashboard-line', label: 'Home' },
       { path: '/sales', icon: 'ri-history-line', label: 'Sales' },
       { path: '/inventory', icon: 'ri-stack-line', label: 'Stock' },
+      { path: '/empty-cylinders', icon: 'ri-fire-line', label: 'Empty' },
+      { path: '/refill-history', icon: 'ri-calendar-check-line', label: 'Refills' },
       { path: '/products', icon: 'ri-price-tag-3-line', label: 'Products' },
+      { path: '/debts', icon: 'ri-file-list-3-line', label: 'Debts' },
+      { path: '/users', icon: 'ri-team-line', label: 'Users' },
     ];
   }
   const nav = [
     { path: '/', icon: 'ri-dashboard-line', label: 'Home' },
+    { path: '/sales', icon: 'ri-history-line', label: 'My Sales' },
     { path: '/sell', icon: 'ri-shopping-cart-2-line', label: 'Sell' },
-    { path: '/inventory', icon: 'ri-stack-line', label: 'Stock' },
+    { path: '/my-debt', icon: 'ri-file-list-3-line', label: 'My Debts' }
   ];
   if (gasShops.includes(user.shopId ?? '')) {
     nav.push({ path: '/gas-delivery', icon: 'ri-fire-line', label: 'Gas' });
@@ -26,23 +31,25 @@ function getBottomNav(user: { role: string; shopId?: string | null }) {
 }
 
 export default function AppLayout() {
-  const { user, logout } = useAuthState();
+  const { user, logout, loading } = useAuthState();
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (!user) {
+    if (!loading && !user) {
       navigate('/login', { replace: true });
     }
-  }, [user, navigate]);
+  }, [user, loading, navigate]);
 
-  if (!user) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#f4f5f7] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
       </div>
     );
   }
+
+  if (!user) return null;
 
   const bottomNav = getBottomNav(user);
 

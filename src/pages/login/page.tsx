@@ -1,9 +1,9 @@
-import { useState, type FormEvent } from 'react';
+import { useState, useEffect, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthState } from '@/hooks/useAuth';
 
 export default function LoginPage() {
-  const { login } = useAuthState();
+  const { login, user } = useAuthState();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -11,26 +11,24 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    if (user) navigate('/', { replace: true });
+  }, [user, navigate]);
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 600));
-    const ok = login(email, password);
-    setLoading(false);
-    if (ok) {
-      navigate('/');
-    } else {
-      setError('Invalid email or password. Please try again.');
+    try {
+      await login(email, password);
+      navigate('/', { replace: true });
+    } catch (err) {
+      console.error('Sign in failed:', err);
+      setError(err instanceof Error ? err.message : 'Sign in failed. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
-
-  const demoAccounts = [
-    { label: 'Admin Owner', email: 'admin@multishop.com' },
-    { label: 'Amor Enterprise', email: 'wanjiku@amorenterprise.com' },
-    { label: 'All Stuff Thrift', email: 'aisha@allstuffthrift.com' },
-    { label: 'Phone Accessories', email: 'kevin@phoneaccessories.com' },
-  ];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#0f1117] via-[#1a1d29] to-[#0f1117] flex items-center justify-center p-4">
@@ -40,13 +38,13 @@ export default function LoginPage() {
           <div className="w-16 h-16 bg-emerald-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-emerald-500/30">
             <i className="ri-store-2-line text-3xl text-emerald-400"></i>
           </div>
-          <h1 className="text-white text-2xl font-bold">MultiShop Manager</h1>
-          <p className="text-white/40 text-sm mt-1">Sign in to your account</p>
+          <h1 className="text-white text-2xl font-bold">Amor Enterprise</h1>
+          <p className="text-white/40 text-sm mt-1">Sign in to your shop</p>
         </div>
 
         {/* Card */}
         <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-2xl p-8">
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-5" autoComplete="off">
             <div>
               <label className="block text-white/70 text-sm font-medium mb-2">Email Address</label>
               <div className="relative">
@@ -59,6 +57,7 @@ export default function LoginPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email"
                   required
+                  autoComplete="off"
                   className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-white text-sm placeholder-white/20 focus:outline-none focus:border-emerald-500/50 focus:bg-white/8 transition-all"
                 />
               </div>
@@ -76,6 +75,7 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"
                   required
+                  autoComplete="new-password"
                   className="w-full bg-white/5 border border-white/10 rounded-xl pl-10 pr-12 py-3 text-white text-sm placeholder-white/20 focus:outline-none focus:border-emerald-500/50 focus:bg-white/8 transition-all"
                 />
                 <button
@@ -114,23 +114,7 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Demo accounts */}
-          <div className="mt-6 pt-6 border-t border-white/10">
-            <p className="text-white/30 text-xs text-center mb-3 uppercase tracking-wider">Quick demo access</p>
-            <div className="grid grid-cols-2 gap-2">
-              {demoAccounts.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => { setEmail(acc.email); setPassword('password123'); }}
-                  className="bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg px-3 py-2 text-xs text-white/50 hover:text-white/80 transition-all cursor-pointer text-left whitespace-nowrap truncate"
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-            <p className="text-white/20 text-xs text-center mt-2">Password: password123</p>
-          </div>
+
         </div>
       </div>
     </div>

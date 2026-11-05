@@ -1,26 +1,21 @@
 import { useState, type FormEvent } from 'react';
-import { mockShops } from '@/mocks/shops';
-
-interface Category {
-  id: string;
-  name: string;
-  shopId: string;
-}
+import type { Shop, Category } from '@/services/shops';
 
 interface CategoryModalProps {
+  shops: Shop[];
   onClose: () => void;
   onSave: (cat: { name: string; shopId: string }) => void;
   existing: Category[];
 }
 
-export default function CategoryModal({ onClose, onSave, existing }: CategoryModalProps) {
+export default function CategoryModal({ shops, onClose, onSave, existing }: CategoryModalProps) {
   const [name, setName] = useState('');
   const [shopId, setShopId] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const duplicate = existing.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.shopId === shopId);
+    const duplicate = existing.some((c) => c.name.toLowerCase() === name.toLowerCase() && c.shop_id === shopId);
     if (duplicate) { setError('Category already exists for this shop.'); return; }
     onSave({ name, shopId });
     onClose();
@@ -44,7 +39,7 @@ export default function CategoryModal({ onClose, onSave, existing }: CategoryMod
             <label className="block text-sm font-medium text-gray-700 mb-1.5">Assign to Shop</label>
             <select value={shopId} onChange={(e) => setShopId(e.target.value)} required className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:border-indigo-400 bg-white cursor-pointer">
               <option value="">Select shop...</option>
-              {mockShops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {shops.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
           {error && <p className="text-xs text-red-500">{error}</p>}

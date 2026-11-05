@@ -3,7 +3,7 @@ import { type AuthUser } from '@/hooks/useAuth';
 
 interface SidebarProps {
   user: AuthUser;
-  onLogout: () => void;
+  onLogout: () => Promise<void>;
   mobileOpen: boolean;
   onMobileClose: () => void;
 }
@@ -13,15 +13,19 @@ const adminNav = [
   { path: '/sales', icon: 'ri-history-line', label: 'Sales History' },
   { path: '/gas-delivery', icon: 'ri-fire-line', label: 'Gas Delivery' },
   { path: '/inventory', icon: 'ri-stack-line', label: 'Inventory' },
+  { path: '/empty-cylinders', icon: 'ri-fire-line', label: 'Empty Cylinders' },
+  { path: '/refill-history', icon: 'ri-calendar-check-line', label: 'Refill History' },
   { path: '/products', icon: 'ri-price-tag-3-line', label: 'Products' },
+  { path: '/debts', icon: 'ri-file-list-3-line', label: 'Debts' },
+  { path: '/users', icon: 'ri-team-line', label: 'Users' },
 ];
 
 const gasShops = ['shop-1', 'shop-2'];
 
 function getEmployeeNav(user: AuthUser) {
   const nav = [
+    { path: '/sales', icon: 'ri-history-line', label: 'My Sales' },
     { path: '/sell', icon: 'ri-shopping-cart-2-line', label: 'Record Sale' },
-    { path: '/inventory', icon: 'ri-stack-line', label: 'Inventory' },
   ];
   if (gasShops.includes(user.shopId ?? '')) {
     nav.push({ path: '/gas-delivery', icon: 'ri-fire-line', label: 'Gas Delivery' });
@@ -40,9 +44,14 @@ export default function Sidebar({ user, onLogout, mobileOpen, onMobileClose }: S
   const isAdmin = user.role === 'admin';
   const navItems = isAdmin ? adminNav : getEmployeeNav(user);
 
-  const handleLogout = () => {
-    onLogout();
-    navigate('/login');
+  const handleLogout = async () => {
+    try {
+      await onLogout();
+      navigate('/login');
+    } catch (error) {
+      console.error('Failed to sign out:', error);
+      alert('Could not sign out. Please try again.');
+    }
   };
 
   const sidebarContent = (
